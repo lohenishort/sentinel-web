@@ -1,0 +1,23 @@
+[project]
+name = "sentinel-web-analyzer-seo"
+version = "0.1.0"
+description = "SEO analysis plugin for Sentinel Web - title, description, keyword stuffing, hidden content, spam anchors, duplicate content, viewport checks"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "sentinel-web-analyzer>=0.1.0",
+    "sentinel-web-models>=0.1.0",
+    "sentinel-web-config>=0.1.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+sentinel-web-models = { workspace = true }
+sentinel-web-config = { workspace = true }
+sentinel-web-analyzer = { workspace = true }

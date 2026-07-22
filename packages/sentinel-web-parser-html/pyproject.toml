@@ -1,0 +1,20 @@
+[project]
+name = "sentinel-web-parser-html"
+version = "0.1.0"
+description = "TODO: add description"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "sentinel-web-models>=0.1.0", "lxml>=5.0", "beautifulsoup4>=4.12",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+sentinel-web-models>=0.1.0 = { workspace = true }
+    

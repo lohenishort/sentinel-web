@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Lint all packages
+        run: |
+          uv tool install ruff
+          ruff check packages/*/src/
+          ruff format --check packages/*/src/
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package:
+          - sentinel-web-models
+          - sentinel-web-config
+          - sentinel-web-storage
+          - sentinel-web-crawler-http
+          - sentinel-web-parser-html
+          - sentinel-web-secrets
+          - sentinel-web-observability
+          - sentinel-web-crawler
+          - sentinel-web-parser
+          - sentinel-web-storage-sqlite
+          - sentinel-web-storage-postgres
+          - sentinel-web-indexer
+          - sentinel-web-analyzer
+          - sentinel-web-plugins
+          - sentinel-web-auth
+          - sentinel-web-audit
+          - sentinel-web-analyzer-seo
+          - sentinel-web-analyzer-security
+          - sentinel-web-analyzer-integrity
+          - sentinel-web-reporter
+          - sentinel-web-graph
+          - sentinel-web-cli
+          - sentinel-web-api
+          - sentinel-web-workers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Install dependencies
+        run: uv sync --package ${{ matrix.package }}
+      - name: Run tests
+        run: uv run --package ${{ matrix.package }} pytest packages/${{ matrix.package }}/tests/

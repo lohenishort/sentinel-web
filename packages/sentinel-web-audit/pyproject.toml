@@ -1,0 +1,23 @@
+[project]
+name = "sentinel-web-audit"
+version = "0.1.0"
+description = "TODO: add description"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "sentinel-web-models>=0.1.0", "sentinel-web-config>=0.1.0", "sentinel-web-storage>=0.1.0", "sentinel-web-secrets>=0.1.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+sentinel-web-config>=0.1.0 = { workspace = true }
+    sentinel-web-models>=0.1.0 = { workspace = true }
+    sentinel-web-secrets>=0.1.0 = { workspace = true }
+    sentinel-web-storage>=0.1.0 = { workspace = true }
+    

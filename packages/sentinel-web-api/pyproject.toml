@@ -1,0 +1,34 @@
+[project]
+name = "sentinel-web-api"
+version = "0.1.0"
+description = "TODO: add description"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "sentinel-web-models>=0.1.0", "sentinel-web-config>=0.1.0", "sentinel-web-auth>=0.1.0", "sentinel-web-crawler>=0.1.0", "sentinel-web-parser>=0.1.0", "sentinel-web-indexer>=0.1.0", "sentinel-web-analyzer>=0.1.0", "sentinel-web-reporter>=0.1.0", "sentinel-web-graph>=0.1.0", "sentinel-web-plugins>=0.1.0", "sentinel-web-storage-postgres>=0.1.0", "sentinel-web-audit>=0.1.0", "sentinel-web-observability>=0.1.0", "sentinel-web-secrets>=0.1.0", "sentinel-web-workers>=0.1.0", "fastapi>=0.110", "uvicorn[standard]>=0.27",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+sentinel-web-analyzer>=0.1.0 = { workspace = true }
+    sentinel-web-audit>=0.1.0 = { workspace = true }
+    sentinel-web-auth>=0.1.0 = { workspace = true }
+    sentinel-web-config>=0.1.0 = { workspace = true }
+    sentinel-web-crawler>=0.1.0 = { workspace = true }
+    sentinel-web-graph>=0.1.0 = { workspace = true }
+    sentinel-web-indexer>=0.1.0 = { workspace = true }
+    sentinel-web-models>=0.1.0 = { workspace = true }
+    sentinel-web-observability>=0.1.0 = { workspace = true }
+    sentinel-web-parser>=0.1.0 = { workspace = true }
+    sentinel-web-plugins>=0.1.0 = { workspace = true }
+    sentinel-web-reporter>=0.1.0 = { workspace = true }
+    sentinel-web-secrets>=0.1.0 = { workspace = true }
+    sentinel-web-storage-postgres>=0.1.0 = { workspace = true }
+    sentinel-web-workers>=0.1.0 = { workspace = true }
+    

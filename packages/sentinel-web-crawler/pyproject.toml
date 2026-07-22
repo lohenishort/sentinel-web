@@ -1,0 +1,23 @@
+[project]
+name = "sentinel-web-crawler"
+version = "0.1.0"
+description = "Crawler component for Sentinel Web - async URL fetching, scheduling, and throttling"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "sentinel-web-models>=0.1.0",
+    "sentinel-web-config>=0.1.0",
+    "sentinel-web-crawler-http>=0.1.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+sentinel-web-models = { workspace = true }
+sentinel-web-config = { workspace = true }
+sentinel-web-crawler-http = { workspace = true }
