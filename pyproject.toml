@@ -10,6 +10,7 @@ members = [
     "packages/sentinel-web-models",
     "packages/sentinel-web-config",
     # Layer 1 — Foundation
+    "packages/sentinel-web-embeddings",
     "packages/sentinel-web-storage",
     "packages/sentinel-web-crawler-http",
     "packages/sentinel-web-parser-html",

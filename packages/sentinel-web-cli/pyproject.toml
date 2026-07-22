@@ -10,21 +10,21 @@ dependencies = [
 
 [build-system]
 requires = ["setuptools>=68.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.uv.sources]
-sentinel-web-analyzer>=0.1.0 = { workspace = true }
-    sentinel-web-config>=0.1.0 = { workspace = true }
-    sentinel-web-crawler>=0.1.0 = { workspace = true }
-    sentinel-web-graph>=0.1.0 = { workspace = true }
-    sentinel-web-indexer>=0.1.0 = { workspace = true }
-    sentinel-web-models>=0.1.0 = { workspace = true }
-    sentinel-web-observability>=0.1.0 = { workspace = true }
-    sentinel-web-parser>=0.1.0 = { workspace = true }
-    sentinel-web-plugins>=0.1.0 = { workspace = true }
-    sentinel-web-reporter>=0.1.0 = { workspace = true }
-    sentinel-web-storage-sqlite>=0.1.0 = { workspace = true }
+sentinel-web-analyzer = { workspace = true }
+    sentinel-web-config = { workspace = true }
+    sentinel-web-crawler = { workspace = true }
+    sentinel-web-graph = { workspace = true }
+    sentinel-web-indexer = { workspace = true }
+    sentinel-web-models = { workspace = true }
+    sentinel-web-observability = { workspace = true }
+    sentinel-web-parser = { workspace = true }
+    sentinel-web-plugins = { workspace = true }
+    sentinel-web-reporter = { workspace = true }
+    sentinel-web-storage-sqlite = { workspace = true }
     

@@ -25,6 +25,7 @@ jobs:
         package:
           - sentinel-web-models
           - sentinel-web-config
+          - sentinel-web-embeddings
           - sentinel-web-storage
           - sentinel-web-crawler-http
           - sentinel-web-parser-html
