@@ -1,7 +1,14 @@
 # System Architecture Document (SAD)
 
 ## Sentinel Web
-### Local-First Website Intelligence & Integrity Monitoring Platform
+### Enterprise Website Intelligence & Integrity Monitoring Platform
+
+> **Enterprise Architecture Amendment (v2.0, authoritative):** Sentinel Web now
+> targets PostgreSQL-first, tenant-aware distributed deployments. SQLite remains a
+> supported offline adapter. Where legacy sections below describe a single-process,
+> SQLite-only design or defer FastAPI, Redis, workers, S3, OIDC, or observability,
+> this amendment and the enterprise architecture section at the end of the document
+> take precedence. Domain pipeline and analyzer requirements remain applicable.
 
 | Field | Value |
 |---|---|
@@ -1422,6 +1429,95 @@ blog.example.org,https://target.com/page2,read more,2024-02-01
 | Celery / Dramatiq | v2 | Distributed task queue | Planned |
 | Prometheus metrics | v2 | Operational monitoring | Planned |
 | OAuth2 / OIDC | v2 | Multi-user authentication | Planned |
+
+---
+
+## Enterprise Architecture Amendment
+
+### A. Deployment profiles and authoritative responsibilities
+
+| Profile | Control plane | Durable store | Queue/cache | Blob/artifact store | Runtime |
+|---|---|---|---|---|---|
+| Enterprise (default) | FastAPI | PostgreSQL | Redis | S3-compatible (MinIO/AWS/GCS/Azure) | API + horizontally scaled workers |
+| Offline/local | CLI | SQLite | In-process queue | Local filesystem | Single process |
+
+Both profiles use the same versioned domain contracts. Enterprise task payloads carry
+IDs and artifact references, not full HTML bodies or credentials. PostgreSQL owns
+business state; Redis is disposable transport/cache/lease infrastructure.
+
+### B. Enterprise data model requirements
+
+Every enterprise business table SHALL include `tenant_id` and indexes/uniqueness
+constraints SHALL begin with that column. Enterprise identifiers SHALL use UUIDs.
+Required durable entities include organizations/tenants, users, memberships/roles,
+websites, crawl jobs, URL frontier items, pages, links, resources, snapshots,
+findings, reports, artifact references, task attempts, API keys, and audit events.
+
+Crawl jobs SHALL use an explicit state machine (`queued`, `running`, `cancelling`,
+`completed`, `failed`, `cancelled`) with guarded transitions, an idempotency key,
+lease/heartbeat metadata, retry counters, and a durable error summary. At-least-once
+worker delivery SHALL be safe through unique tenant-scoped keys and transactional
+upserts.
+
+### C. Enterprise pipeline
+
+```mermaid
+flowchart LR
+    CLIENT[CLI / API client] --> API[FastAPI control plane]
+    API --> PG[(PostgreSQL)]
+    API --> REDIS[(Redis queues/cache/leases)]
+    REDIS --> CW[Crawler workers]
+    CW --> PW[Parser workers]
+    PW --> IW[Indexer workers]
+    IW --> AW[Deterministic analyzer workers]
+    AW --> RW[Reporter workers]
+    CW & PW & IW & AW & RW --> PG
+    CW & PW & RW --> S3[(S3-compatible artifacts)]
+    API & CW & PW & IW & AW & RW --> OBS[OpenTelemetry / metrics / redacted logs]
+    API --> AUDIT[Append-only audit chain]
+    AUDIT --> PG
+```
+
+Each stage consumes a versioned task envelope containing tenant ID, job ID, input
+IDs/artifact references, attempt number, and idempotency key. Workers acknowledge a
+task only after durable state is committed. Retryable errors use bounded exponential
+backoff; exhausted tasks enter a dead-letter state for operator inspection.
+
+### D. Storage and search
+
+`StorageBackend` is an async repository/unit-of-work boundary. The PostgreSQL
+implementation uses SQLAlchemy 2 async sessions, connection pooling, migrations,
+optimistic concurrency, tenant-scoped query helpers, and PostgreSQL full-text/trigram
+search. The SQLite implementation is a synchronous offline adapter and may use
+Whoosh for local search; SQLite WAL does not satisfy enterprise concurrency or HA.
+
+Raw HTTP bodies, generated reports, and large resources SHALL be stored as immutable
+content-addressed artifacts. Database rows store tenant-scoped object keys, SHA-256
+checksums, content type, size, encryption metadata, retention policy, and creation
+metadata. Enterprise mode uses S3-compatible storage; offline mode uses a filesystem
+adapter.
+
+### E. Identity, security, and governance
+
+The API SHALL authenticate OIDC/JWT users and hashed API keys, resolve tenant context,
+and authorize roles (`admin`, `operator`, `analyst`, `viewer`) before service calls.
+All administrative, authentication, configuration, job, finding, report, and artifact
+operations SHALL append an audit event. Audit events are immutable and hash-linked
+per tenant. Rate limits, quotas, request IDs, idempotency keys, CORS/host policy,
+body limits, and secret redaction are mandatory controls.
+
+Subprocess execution alone is not considered a security sandbox. Plugins require
+explicit capabilities and restricted process/container execution, with no default
+network, database, or artifact-store access.
+
+### F. Operational requirements
+
+The enterprise deployment SHALL expose liveness/readiness health checks and metrics
+for API latency, queue depth, task age, retries/dead letters, crawl throughput,
+HTTP failures, database pool saturation, artifact failures, and tenant quota use.
+OpenTelemetry trace context SHALL flow from API request through worker tasks. Backup,
+restore, retention, deletion, migration rollback, incident response, and disaster
+recovery runbooks SHALL be versioned with the deployment configuration.
 
 ---
 

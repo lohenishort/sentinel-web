@@ -1,7 +1,15 @@
 # Software Requirements Specification (SRS) — Comprehensive
 
 ## Sentinel Web
-### Local-First Website Intelligence & Integrity Monitoring Platform
+### Enterprise Website Intelligence & Integrity Monitoring Platform
+
+> **Enterprise Requirements Amendment (v2.0, authoritative):** The persona stories
+> below remain valid domain acceptance criteria. Production deployment is now
+> PostgreSQL + FastAPI + Redis + distributed workers + S3-compatible artifacts with
+> tenant isolation, RBAC, audit, and observability. SQLite + filesystem remains the
+> offline/local profile. Any legacy out-of-scope statement conflicting with this
+> amendment is superseded.
+
 
 | Field | Value |
 |---|---|

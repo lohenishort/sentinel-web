@@ -1,11 +1,12 @@
 [project]
 name = "sentinel-web-storage-sqlite"
 version = "0.1.0"
-description = "TODO: add description"
+description = "SQLite storage backend for Sentinel Web"
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
 dependencies = [
-    "sentinel-web-storage>=0.1.0", "sentinel-web-models>=0.1.0", "sentinel-web-config>=0.1.0",
+    "sentinel-web-storage>=0.1.0",
+    "sentinel-web-models>=0.1.0",
 ]
 
 [build-system]
@@ -16,7 +17,5 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.uv.sources]
-sentinel-web-config = { workspace = true }
-    sentinel-web-models = { workspace = true }
-    sentinel-web-storage = { workspace = true }
-    
+sentinel-web-models = { workspace = true }
+sentinel-web-storage = { workspace = true }

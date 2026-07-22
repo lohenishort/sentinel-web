@@ -2,7 +2,13 @@
 
 ## Sentinel Web
 
-### Local-First Website Intelligence & Integrity Monitoring Platform
+### Enterprise Website Intelligence & Integrity Monitoring Platform
+
+> **Enterprise Requirements Amendment (v2.0, authoritative):** This SRS retains the
+> domain acceptance criteria below but supersedes local-only scope statements. The
+> production profile is multi-tenant PostgreSQL + FastAPI + Redis + distributed
+> workers + S3-compatible artifacts. SQLite + filesystem remains a supported
+> offline profile.
 
 | Field | Value |
 |---|---|
@@ -112,7 +118,30 @@ The platform positions SEO spam detection as one analysis capability among many,
 
 ---
 
-## 4. Non-Goals
+## 4. Enterprise Scope Amendment
+
+The enterprise profile adds the following mandatory scope to the existing passive
+analysis requirements:
+
+- Multi-tenant organizations, users, memberships, roles, quotas, and tenant-scoped
+  data access.
+- Versioned FastAPI control-plane APIs with stable error envelopes, pagination,
+  idempotency keys, cancellation, readiness, and health endpoints.
+- PostgreSQL durable state with migrations, connection pooling, optimistic concurrency,
+  retention, backup/restore, and tenant isolation compatible with database RLS.
+- Redis queues/cache/leases and horizontally scalable workers with retries, heartbeats,
+  dead-letter handling, and per-domain/per-tenant concurrency controls.
+- S3-compatible immutable artifact storage with checksums, encryption metadata, and
+  filesystem fallback in offline mode.
+- OIDC/JWT and hashed API-key authentication, RBAC, append-only hash-chained audit,
+  secret redaction, rate limits, and security event traceability.
+- Structured logs, OpenTelemetry trace propagation, Prometheus metrics, SLOs, and
+  operational runbooks.
+
+These requirements are not optional SaaS features; they define the self-hostable
+enterprise deployment. The offline profile remains required for local users.
+
+## 5. Legacy Non-Goals (superseded where conflicting)
 
 The system SHALL NOT:
 
