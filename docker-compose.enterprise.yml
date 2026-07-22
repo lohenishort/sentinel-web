@@ -1,0 +1,99 @@
+# Local enterprise integration environment.
+# Run: docker compose -f docker-compose.enterprise.yml up --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sentinel_web
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel-dev-only}
+    ports:
+      - "5432:5432"
+    volumes:
+      - sentinel-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel -d sentinel_web"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - sentinel-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-sentinel-dev}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-sentinel-dev-secret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - sentinel-minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    environment:
+      SENTINEL_PROFILE: enterprise
+      SENTINEL_DATABASE_URL: postgresql+asyncpg://sentinel:${POSTGRES_PASSWORD:-sentinel-dev-only}@postgres:5432/sentinel_web
+      SENTINEL_REDIS_URL: redis://redis:6379/0
+      SENTINEL_BLOB_BACKEND: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: sentinel-web-artifacts
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-sentinel-dev}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-sentinel-dev-secret}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    environment:
+      SENTINEL_PROFILE: enterprise
+      SENTINEL_DATABASE_URL: postgresql+asyncpg://sentinel:${POSTGRES_PASSWORD:-sentinel-dev-only}@postgres:5432/sentinel_web
+      SENTINEL_REDIS_URL: redis://redis:6379/0
+      SENTINEL_BLOB_BACKEND: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: sentinel-web-artifacts
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-sentinel-dev}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-sentinel-dev-secret}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+volumes:
+  sentinel-postgres:
+  sentinel-redis:
+  sentinel-minio:

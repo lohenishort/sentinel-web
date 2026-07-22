@@ -61,9 +61,7 @@ _ALLOWED_JOB_TRANSITIONS: dict[CrawlJobStatus, frozenset[CrawlJobStatus]] = {
             CrawlJobStatus.FAILED,
         }
     ),
-    CrawlJobStatus.CANCELLING: frozenset(
-        {CrawlJobStatus.CANCELLED, CrawlJobStatus.FAILED}
-    ),
+    CrawlJobStatus.CANCELLING: frozenset({CrawlJobStatus.CANCELLED, CrawlJobStatus.FAILED}),
     CrawlJobStatus.COMPLETED: frozenset(),
     CrawlJobStatus.FAILED: frozenset({CrawlJobStatus.QUEUED}),
     CrawlJobStatus.CANCELLED: frozenset({CrawlJobStatus.QUEUED}),
@@ -146,10 +144,7 @@ class CrawlJob:
         if status not in _ALLOWED_JOB_TRANSITIONS[self.status]:
             raise ValueError(f"Invalid crawl-job transition: {self.status} -> {status}")
         timestamp = utc_now() if now is None else now
-        values = {
-            field_name: getattr(self, field_name)
-            for field_name in self.__dataclass_fields__
-        }
+        values = {field_name: getattr(self, field_name) for field_name in self.__dataclass_fields__}
         values["status"] = status
         values["version"] = self.version + 1
         if status is CrawlJobStatus.RUNNING:

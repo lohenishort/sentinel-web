@@ -4,7 +4,6 @@ import pytest
 from pydantic import ValidationError
 from sentinel_web_config import load_settings
 
-
 ENTERPRISE_ENV = {
     "SENTINEL_PROFILE": "enterprise",
     "SENTINEL_DATABASE_URL": "postgresql+asyncpg://app:secret@db/sentinel",

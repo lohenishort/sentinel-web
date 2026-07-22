@@ -1,0 +1,24 @@
+[project]
+name = "sentinel-web-storage-blob"
+version = "0.1.0"
+description = "S3-compatible and filesystem artifact stores for Sentinel Web"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "sentinel-web-models>=0.1.0",
+    "sentinel-web-storage>=0.1.0",
+    "sentinel-web-config>=0.1.0",
+    "aioboto3>=13.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+sentinel-web-config = { workspace = true }
+sentinel-web-models = { workspace = true }
+sentinel-web-storage = { workspace = true }

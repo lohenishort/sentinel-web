@@ -136,6 +136,5 @@ class ParseResult:
 
     def __repr__(self) -> str:
         return (
-            f"ParseResult(page={self.page!r}, links={self.links!r}, "
-            f"resources={self.resources!r})"
+            f"ParseResult(page={self.page!r}, links={self.links!r}, resources={self.resources!r})"
         )

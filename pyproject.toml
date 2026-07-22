@@ -12,6 +12,7 @@ members = [
     # Layer 1 — Foundation
     "packages/sentinel-web-embeddings",
     "packages/sentinel-web-storage",
+    "packages/sentinel-web-storage-blob",
     "packages/sentinel-web-crawler-http",
     "packages/sentinel-web-parser-html",
     "packages/sentinel-web-secrets",
@@ -53,6 +54,9 @@ ignore = ["D203", "D213", "D406", "D407"]
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["D104", "F401"]
 "tests/*" = ["D100", "D101", "D102", "D103", "S101"]
+"packages/*/tests/*" = ["D100", "D101", "D102", "D103", "S101"]
+"packages/sentinel-web-models/src/sentinel_web_models/{analysis,crawl_result,errors,parse_result,report,session,snapshot}.py" = ["D105", "D107", "E501"]
+"packages/sentinel-web-api/src/sentinel_web_api/app.py" = ["B008"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -92,6 +96,7 @@ dev-dependencies = [
     "pytest>=7.0",
     "pytest-asyncio>=0.21",
     "pytest-cov>=4.0",
+    "httpx>=0.27",
     "ruff>=0.4",
     "pre-commit>=3.6",
 ]
