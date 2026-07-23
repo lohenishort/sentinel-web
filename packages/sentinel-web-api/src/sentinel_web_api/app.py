@@ -250,9 +250,12 @@ def create_app(service: ControlPlane, jwt_decoder: JwtDecoder) -> FastAPI:
         try:
             return principal_from_claims(jwt_decoder.decode(credentials.credentials))
         except AuthenticationError as exc:
+            import traceback
+            print("Authentication failed debug traceback:")
+            traceback.print_exc()
             raise HTTPException(
                 status_code=401,
-                detail="Invalid authentication credentials",
+                detail=f"Invalid authentication credentials: {exc}",
             ) from exc
 
     def authorize(permission: Permission):
@@ -325,4 +328,14 @@ class _UnconfiguredDecoder:
         raise AuthenticationError("OIDC is not configured")
 
 
-app = create_app(build_enterprise_control_plane(), _UnconfiguredDecoder())
+def build_default_app() -> FastAPI:
+    """Build the default app, dynamically enabling OIDC if configured."""
+    settings = load_settings()
+    if settings.api.jwt_issuer and settings.api.jwt_jwks_url:
+        decoder = OidcJwtDecoder(settings.api)
+    else:
+        decoder = _UnconfiguredDecoder()
+    return create_app(build_enterprise_control_plane(), decoder)
+
+
+app = build_default_app()

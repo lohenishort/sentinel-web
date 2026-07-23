@@ -52,7 +52,7 @@ class PipelineStages:
         """Fetch one URL, store raw bytes, and enqueue parsing."""
         if self.storage is not None:
             job = await self.storage.get_job(envelope.tenant_id, envelope.job_id)
-            if job is not None and job.status is CrawlJobStatus.QUEUED:
+            if job is not None and job.status == CrawlJobStatus.QUEUED:
                 async with self.storage.transaction() as transaction:
                     await transaction.update_job(
                         job.transition(CrawlJobStatus.RUNNING), expected_version=job.version
@@ -185,7 +185,7 @@ class PipelineStages:
             )
         if self.storage is not None:
             job = await self.storage.get_job(envelope.tenant_id, envelope.job_id)
-            if job is not None and job.status is CrawlJobStatus.RUNNING:
+            if job is not None and job.status == CrawlJobStatus.RUNNING:
                 completed = job.transition(CrawlJobStatus.COMPLETED)
                 values = {
                     field_name: getattr(completed, field_name)
