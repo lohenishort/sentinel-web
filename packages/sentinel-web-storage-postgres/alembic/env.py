@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from logging.config import fileConfig
 
 from alembic import context
@@ -11,6 +12,12 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from sentinel_web_storage_postgres import metadata
 
 config = context.config
+
+# Dynamic database URL override from environment
+db_url = os.environ.get("SENTINEL_DATABASE_URL")
+if db_url:
+    config.set_main_option("sqlalchemy.url", db_url)
+
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
