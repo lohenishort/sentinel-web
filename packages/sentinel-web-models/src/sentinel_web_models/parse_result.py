@@ -133,6 +133,9 @@ class ParseResult:
     page: Page
     links: list[Link] = field(default_factory=list)
     resources: list[Resource] = field(default_factory=list)
+    metadata: dict[str, str] = field(default_factory=dict)
+    hidden_text: list[str] = field(default_factory=list)
+    json_ld: list[str] = field(default_factory=list)
 
     def __repr__(self) -> str:
         return (

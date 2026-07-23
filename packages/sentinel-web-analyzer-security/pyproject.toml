@@ -1,11 +1,12 @@
 [project]
 name = "sentinel-web-analyzer-security"
 version = "0.1.0"
-description = "TODO: add description"
+description = "Deterministic passive security analyzer for Sentinel Web"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 dependencies = [
-    "sentinel-web-analyzer>=0.1.0", "sentinel-web-models>=0.1.0",
+    "sentinel-web-analyzer>=0.1.0",
+    "sentinel-web-models>=0.1.0",
 ]
 
 [build-system]
@@ -17,5 +18,4 @@ where = ["src"]
 
 [tool.uv.sources]
 sentinel-web-analyzer = { workspace = true }
-    sentinel-web-models = { workspace = true }
-    
+sentinel-web-models = { workspace = true }

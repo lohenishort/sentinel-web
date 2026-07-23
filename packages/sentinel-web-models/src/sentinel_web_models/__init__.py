@@ -3,7 +3,7 @@
 Exports all public dataclasses and error types.
 """
 
-from .analysis import Finding, SessionContext
+from .analysis import SEVERITY_WEIGHTS, Finding, SessionContext
 from .crawl_result import CrawlResult
 from .errors import (
     AnalyzerError,
@@ -24,6 +24,8 @@ from .platform import (
     AuditEvent,
     CrawlJob,
     CrawlJobStatus,
+    FrontierEntry,
+    FrontierStatus,
     Membership,
     Organization,
     QueueMessage,
@@ -51,6 +53,8 @@ __all__ = [
     "CrawlResult",
     "CrawlerError",
     "Finding",
+    "FrontierEntry",
+    "FrontierStatus",
     "IndexerError",
     "Link",
     "Membership",
@@ -64,6 +68,7 @@ __all__ = [
     "ReporterError",
     "Resource",
     "Role",
+    "SEVERITY_WEIGHTS",
     "SentinelError",
     "Session",
     "SessionContext",

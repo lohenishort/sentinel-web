@@ -7,10 +7,14 @@ from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from sentinel_web_models import (
+    ApiKeyRecord,
     Artifact,
     AuditEvent,
     CrawlJob,
+    Finding,
+    Membership,
     Organization,
+    Page,
     QueueMessage,
     Site,
     StoredBlob,
@@ -31,6 +35,14 @@ class StorageTransaction(Protocol):
         """Create an authenticated principal."""
         ...
 
+    async def create_membership(self, membership: Membership) -> Membership:
+        """Create or update a user's tenant role."""
+        ...
+
+    async def create_api_key(self, record: ApiKeyRecord) -> ApiKeyRecord:
+        """Create a hashed tenant API-key record."""
+        ...
+
     async def create_site(self, site: Site) -> Site:
         """Create a tenant-owned site."""
         ...
@@ -43,8 +55,48 @@ class StorageTransaction(Protocol):
         """Update a job only when its optimistic version matches."""
         ...
 
+    async def persist_page(
+        self,
+        tenant_id: UUID,
+        job_id: UUID,
+        page: Page,
+        *,
+        raw_artifact_key: str | None,
+        document_artifact_key: str,
+    ) -> UUID:
+        """Persist a parsed page idempotently and return its stable identifier."""
+        ...
+
+    async def replace_page_children(
+        self,
+        tenant_id: UUID,
+        page_id: UUID,
+        page_links: list[object],
+        page_resources: list[object],
+    ) -> None:
+        """Replace link and resource projections for one parsed page."""
+        ...
+
+    async def record_findings(
+        self,
+        tenant_id: UUID,
+        job_id: UUID,
+        page_id: UUID,
+        findings: list[Finding],
+    ) -> None:
+        """Persist deterministic findings idempotently for one page."""
+        ...
+
     async def record_artifact(self, artifact: Artifact) -> Artifact:
         """Record metadata for an immutable external artifact."""
+        ...
+
+    async def acquire_audit_lock(self, tenant_id: UUID) -> None:
+        """Serialize audit-chain appends for one tenant within the transaction."""
+        ...
+
+    async def get_latest_audit_event(self, tenant_id: UUID) -> AuditEvent | None:
+        """Get the tenant audit-chain tail inside the transaction."""
         ...
 
     async def append_audit(self, event: AuditEvent) -> AuditEvent:
@@ -66,6 +118,20 @@ class StorageBackend(Protocol):
 
     async def get_user(self, user_id: UUID) -> User | None:
         """Get a user by identifier."""
+        ...
+
+    async def get_membership(self, tenant_id: UUID, user_id: UUID) -> Membership | None:
+        """Get a user's authoritative tenant role."""
+        ...
+
+    async def get_api_key_by_prefix(
+        self, tenant_id: UUID, prefix: str
+    ) -> ApiKeyRecord | None:
+        """Get a tenant API-key record by its non-secret prefix."""
+        ...
+
+    async def get_latest_audit_event(self, tenant_id: UUID) -> AuditEvent | None:
+        """Get the latest event in a tenant's audit chain."""
         ...
 
     async def get_site(self, tenant_id: UUID, site_id: UUID) -> Site | None:

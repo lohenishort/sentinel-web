@@ -84,6 +84,7 @@ crawl_jobs = Table(
     Column("pages_crawled", Integer, nullable=False, default=0),
     Column("findings_count", Integer, nullable=False, default=0),
     Column("error_summary", Text),
+    UniqueConstraint("tenant_id", "id", name="uq_jobs_tenant_id"),
     UniqueConstraint("tenant_id", "idempotency_key", name="uq_jobs_tenant_idempotency"),
     CheckConstraint("version >= 0", name="ck_jobs_version_nonnegative"),
     CheckConstraint("pages_crawled >= 0", name="ck_jobs_pages_nonnegative"),

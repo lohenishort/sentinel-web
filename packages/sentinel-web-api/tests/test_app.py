@@ -3,7 +3,31 @@ from uuid import uuid4
 import httpx
 import pytest
 from httpx import ASGITransport
-from sentinel_web_api.app import app, control_plane
+from sentinel_web_api.app import InMemoryControlPlane, StaticJwtDecoder, create_app
+
+control_plane = InMemoryControlPlane()
+tenant_id = uuid4()
+other_tenant = uuid4()
+decoder = StaticJwtDecoder(
+    {
+        "operator-token": {
+            "sub": "operator",
+            "tenant_id": str(tenant_id),
+            "role": "operator",
+        },
+        "viewer-token": {
+            "sub": "viewer",
+            "tenant_id": str(tenant_id),
+            "role": "viewer",
+        },
+        "other-token": {
+            "sub": "other",
+            "tenant_id": str(other_tenant),
+            "role": "operator",
+        },
+    }
+)
+app = create_app(control_plane, decoder)
 
 
 @pytest.fixture
@@ -15,23 +39,26 @@ def setup_function() -> None:
     control_plane.sites.clear()
     control_plane.jobs.clear()
     control_plane.idempotency.clear()
+    control_plane.published.clear()
+
+
+def auth(token: str = "operator-token") -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.mark.asyncio
-async def test_health_and_readiness(client: httpx.AsyncClient) -> None:
+async def test_health_and_readiness_are_public(client: httpx.AsyncClient) -> None:
     async with client:
         assert (await client.get("/healthz")).json()["status"] == "ok"
         assert (await client.get("/readyz")).json()["status"] == "ok"
 
 
 @pytest.mark.asyncio
-async def test_tenant_scoped_site_and_idempotent_job(client: httpx.AsyncClient) -> None:
-    tenant_id = uuid4()
-    headers = {"X-Tenant-ID": str(tenant_id)}
+async def test_authenticated_tenant_site_and_idempotent_job(client: httpx.AsyncClient) -> None:
     async with client:
         site_response = await client.post(
             "/api/v1/sites",
-            headers=headers,
+            headers=auth(),
             json={
                 "name": "Example",
                 "seed_url": "https://example.com",
@@ -42,23 +69,23 @@ async def test_tenant_scoped_site_and_idempotent_job(client: httpx.AsyncClient) 
         site_id = site_response.json()["id"]
 
         payload = {"site_id": site_id, "idempotency_key": "request-123"}
-        first = await client.post("/api/v1/jobs", headers=headers, json=payload)
-        second = await client.post("/api/v1/jobs", headers=headers, json=payload)
+        first = await client.post("/api/v1/jobs", headers=auth(), json=payload)
+        second = await client.post("/api/v1/jobs", headers=auth(), json=payload)
         assert first.status_code == 202
         assert second.status_code == 202
         assert first.json()["id"] == second.json()["id"]
+        assert len(control_plane.published) == 1
+        assert control_plane.published[0].stage.value == "crawl"
+        assert control_plane.published[0].tenant_id == tenant_id
 
 
 @pytest.mark.asyncio
-async def test_tenant_cannot_read_another_tenants_job(client: httpx.AsyncClient) -> None:
-    tenant_id = uuid4()
-    other_tenant = uuid4()
-    headers = {"X-Tenant-ID": str(tenant_id)}
+async def test_token_tenant_cannot_read_another_tenants_job(client: httpx.AsyncClient) -> None:
     async with client:
         site = (
             await client.post(
                 "/api/v1/sites",
-                headers=headers,
+                headers=auth(),
                 json={
                     "name": "Example",
                     "seed_url": "https://example.com",
@@ -69,21 +96,40 @@ async def test_tenant_cannot_read_another_tenants_job(client: httpx.AsyncClient)
         job = (
             await client.post(
                 "/api/v1/jobs",
-                headers=headers,
+                headers=auth(),
                 json={"site_id": site["id"], "idempotency_key": "tenant-job"},
             )
         ).json()
 
         response = await client.get(
             f"/api/v1/jobs/{job['id']}",
-            headers={"X-Tenant-ID": str(other_tenant)},
+            headers=auth("other-token"),
         )
 
     assert response.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_job_requires_tenant_context(client: httpx.AsyncClient) -> None:
+async def test_untrusted_tenant_header_cannot_override_token(client: httpx.AsyncClient) -> None:
+    headers = auth()
+    headers["X-Tenant-ID"] = str(other_tenant)
+    async with client:
+        response = await client.post(
+            "/api/v1/sites",
+            headers=headers,
+            json={
+                "name": "Example",
+                "seed_url": "https://example.com",
+                "normalized_url": "https://example.com/",
+            },
+        )
+
+    assert response.status_code == 201
+    assert response.json()["tenant_id"] == str(tenant_id)
+
+
+@pytest.mark.asyncio
+async def test_missing_authentication_is_rejected(client: httpx.AsyncClient) -> None:
     async with client:
         response = await client.post(
             "/api/v1/sites",
@@ -94,4 +140,20 @@ async def test_job_requires_tenant_context(client: httpx.AsyncClient) -> None:
             },
         )
 
-    assert response.status_code == 422
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_viewer_cannot_create_site(client: httpx.AsyncClient) -> None:
+    async with client:
+        response = await client.post(
+            "/api/v1/sites",
+            headers=auth("viewer-token"),
+            json={
+                "name": "Example",
+                "seed_url": "https://example.com",
+                "normalized_url": "https://example.com/",
+            },
+        )
+
+    assert response.status_code == 403

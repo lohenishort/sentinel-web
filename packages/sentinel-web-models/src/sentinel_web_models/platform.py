@@ -29,6 +29,15 @@ class CrawlJobStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class FrontierStatus(StrEnum):
+    """Durable normalized-URL frontier lifecycle."""
+
+    PENDING = "pending"
+    CLAIMED = "claimed"
+    COMPLETE = "complete"
+    FAILED = "failed"
+
+
 class TaskStage(StrEnum):
     """Distributed pipeline task routing stages."""
 
@@ -164,6 +173,27 @@ class CrawlJob:
 
 
 @dataclass(frozen=True, slots=True)
+class FrontierEntry:
+    """Tenant-scoped durable crawl frontier record."""
+
+    tenant_id: UUID
+    job_id: UUID
+    normalized_url: str
+    depth: int
+    id: UUID = field(default_factory=uuid4)
+    status: FrontierStatus = FrontierStatus.PENDING
+    discovered_from: str | None = None
+    attempts: int = 0
+    etag: str | None = None
+    last_modified: str | None = None
+    claimed_by: str | None = None
+    lease_expires_at: datetime | None = None
+    last_error: str | None = None
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime = field(default_factory=utc_now)
+
+
+@dataclass(frozen=True, slots=True)
 class TaskEnvelope:
     """Versioned message passed between distributed pipeline stages."""
 
@@ -236,7 +266,7 @@ class ApiKeyRecord:
 
     tenant_id: UUID
     name: str
-    key_hash: str
+    key_hash: bytes
     prefix: str
     role: Role
     id: UUID = field(default_factory=uuid4)

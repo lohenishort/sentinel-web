@@ -7,8 +7,10 @@ license = "MIT"
 dependencies = [
     "sentinel-web-models>=0.1.0",
     "sentinel-web-config>=0.1.0",
+    "sentinel-web-auth>=0.1.0",
     "sentinel-web-storage>=0.1.0",
     "sentinel-web-storage-postgres>=0.1.0",
+    "sentinel-web-workers>=0.1.0",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
 ]
@@ -21,7 +23,9 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.uv.sources]
+sentinel-web-auth = { workspace = true }
 sentinel-web-config = { workspace = true }
 sentinel-web-models = { workspace = true }
 sentinel-web-storage = { workspace = true }
 sentinel-web-storage-postgres = { workspace = true }
+sentinel-web-workers = { workspace = true }

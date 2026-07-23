@@ -5,7 +5,9 @@ description = "TODO: add description"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 dependencies = [
-    "sentinel-web-models>=0.1.0", "sentinel-web-config>=0.1.0", "httpx>=0.27",
+    "sentinel-web-models>=0.1.0",
+    "sentinel-web-config>=0.1.0",
+    "httpx>=0.27",
 ]
 
 [build-system]
@@ -17,5 +19,4 @@ where = ["src"]
 
 [tool.uv.sources]
 sentinel-web-config = { workspace = true }
-    sentinel-web-models = { workspace = true }
-    
+sentinel-web-models = { workspace = true }

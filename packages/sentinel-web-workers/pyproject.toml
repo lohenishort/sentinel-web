@@ -8,6 +8,14 @@ dependencies = [
     "sentinel-web-config>=0.1.0",
     "sentinel-web-models>=0.1.0",
     "sentinel-web-storage>=0.1.0",
+    "sentinel-web-storage-blob>=0.1.0",
+    "sentinel-web-crawler-http>=0.1.0",
+    "sentinel-web-parser-html>=0.1.0",
+    "sentinel-web-analyzer>=0.1.0",
+    "sentinel-web-analyzer-seo>=0.1.0",
+    "sentinel-web-analyzer-security>=0.1.0",
+    "sentinel-web-analyzer-integrity>=0.1.0",
+    "sentinel-web-reporter>=0.1.0",
     "redis[hiredis]>=5.0",
 ]
 
@@ -19,6 +27,14 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.uv.sources]
+sentinel-web-analyzer = { workspace = true }
+sentinel-web-analyzer-integrity = { workspace = true }
+sentinel-web-analyzer-security = { workspace = true }
+sentinel-web-analyzer-seo = { workspace = true }
 sentinel-web-config = { workspace = true }
+sentinel-web-crawler-http = { workspace = true }
 sentinel-web-models = { workspace = true }
+sentinel-web-parser-html = { workspace = true }
+sentinel-web-reporter = { workspace = true }
 sentinel-web-storage = { workspace = true }
+sentinel-web-storage-blob = { workspace = true }

@@ -8,7 +8,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
-from sentinel_web_storage_postgres.tables import metadata
+from sentinel_web_storage_postgres import metadata
 
 config = context.config
 if config.config_file_name is not None:
