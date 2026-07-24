@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
+from datetime import datetime
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from sentinel_web_models import (
     AuditEvent,
     CrawlJob,
     Finding,
+    FrontierEntry,
     Membership,
     Organization,
     Page,
@@ -103,6 +105,55 @@ class StorageTransaction(Protocol):
         """Append an immutable audit event."""
         ...
 
+    async def enqueue_frontier(
+        self,
+        tenant_id: UUID,
+        job_id: UUID,
+        url: str,
+        *,
+        depth: int,
+        max_depth: int,
+        max_pages: int,
+        discovered_from: str | None = None,
+    ) -> FrontierEntry | None:
+        """Add a URL to the crawl frontier if within bounds and not already present."""
+        ...
+
+    async def claim_frontier(
+        self,
+        tenant_id: UUID,
+        job_id: UUID,
+        *,
+        worker_id: str,
+        lease_seconds: int,
+        url: str | None = None,
+        now: datetime | None = None,
+    ) -> FrontierEntry | None:
+        """Claim the shallowest pending or expired frontier entry."""
+        ...
+
+    async def complete_frontier(
+        self,
+        entry: FrontierEntry,
+        *,
+        etag: str | None = None,
+        last_modified: str | None = None,
+    ) -> FrontierEntry:
+        """Mark a claimed frontier entry as complete."""
+        ...
+
+    async def fail_frontier(self, entry: FrontierEntry, error: str) -> FrontierEntry:
+        """Mark a claimed frontier entry as failed."""
+        ...
+
+    async def get_frontier(self, tenant_id: UUID, job_id: UUID, url: str) -> FrontierEntry | None:
+        """Look up one frontier entry."""
+        ...
+
+    async def get_job_frontier_pending_count(self, tenant_id: UUID, job_id: UUID) -> int:
+        """Get the count of pending or claimed frontier entries for a job."""
+        ...
+
 
 @runtime_checkable
 class StorageBackend(Protocol):
@@ -154,6 +205,14 @@ class StorageBackend(Protocol):
         limit: int = 50,
     ) -> list[CrawlJob]:
         """List jobs with tenant-scoped cursor pagination."""
+        ...
+
+    async def list_pages(self, tenant_id: UUID, job_id: UUID) -> list[Page]:
+        """List all pages crawled for a job."""
+        ...
+
+    async def list_findings(self, tenant_id: UUID, job_id: UUID) -> list[Finding]:
+        """List all findings recorded for a job."""
         ...
 
     def transaction(self) -> AbstractAsyncContextManager[StorageTransaction]:

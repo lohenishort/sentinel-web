@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -39,6 +40,7 @@ class HttpCrawlerClient:
             headers={"User-Agent": settings.user_agent},
         )
         self._owns_client = client is None
+        self._robots_cache: dict[str, tuple[Any, float]] = {}
 
     async def fetch(self, url: str, *, depth: int = 0) -> CrawlResult:
         """Fetch one URL with bounded retries and response size."""
@@ -78,6 +80,44 @@ class HttpCrawlerClient:
             error=last_error or "HTTP fetch failed",
             depth=depth,
         )
+
+    async def is_allowed_by_robots(self, url: str) -> bool:
+        """Check if URL is allowed to be crawled according to site's robots.txt."""
+        import time
+        from urllib.parse import urlsplit, urlunsplit
+        from urllib.robotparser import RobotFileParser
+
+        try:
+            parts = urlsplit(url)
+            host_key = f"{parts.scheme}://{parts.netloc}"
+        except Exception:
+            return False
+
+        now = time.time()
+        if host_key in self._robots_cache:
+            parser, expiry = self._robots_cache[host_key]
+            if now < expiry:
+                return bool(parser.can_fetch(self.settings.user_agent, url))
+
+        robots_url = urlunsplit((parts.scheme, parts.netloc, "/robots.txt", "", ""))
+        parser = RobotFileParser()
+        try:
+            response = await self.client.get(robots_url, timeout=5.0, follow_redirects=True)
+            if response.status_code == 404:
+                parser.parse([])
+            elif response.status_code in {200, 201}:
+                content = response.text
+                parser.parse(content.splitlines())
+            else:
+                if response.status_code in {401, 403}:
+                    parser.parse(["User-agent: *", "Disallow: /"])
+                else:
+                    parser.parse([])
+        except Exception:
+            parser.parse([])
+
+        self._robots_cache[host_key] = (parser, now + 3600)
+        return bool(parser.can_fetch(self.settings.user_agent, url))
 
     async def close(self) -> None:
         """Close an internally owned HTTP client."""

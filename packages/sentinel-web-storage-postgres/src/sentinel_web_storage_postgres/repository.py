@@ -17,6 +17,8 @@ from sentinel_web_models import (
     CrawlJob,
     CrawlJobStatus,
     Finding,
+    FrontierEntry,
+    FrontierStatus,
     Membership,
     Organization,
     Page,
@@ -26,7 +28,7 @@ from sentinel_web_models import (
     utc_now,
 )
 from sentinel_web_storage import StorageError, StorageTransaction
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -35,7 +37,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from .content_tables import findings, links, pages, resources
+from .content_tables import crawl_frontier, findings, links, pages, resources
 from .tables import (
     api_keys,
     artifacts,
@@ -220,6 +222,38 @@ class PostgresRepository:
         async with self.sessions() as session:
             rows = (await session.execute(statement)).mappings().all()
         return [_job(row) for row in rows]
+
+    async def list_pages(self, tenant_id: UUID, job_id: UUID) -> list[Page]:
+        """List all pages crawled for a job."""
+        stmt = (
+            select(pages)
+            .where(
+                and_(
+                    pages.c.tenant_id == tenant_id,
+                    pages.c.job_id == job_id,
+                )
+            )
+            .order_by(pages.c.crawled_at.asc())
+        )
+        async with self.sessions() as session:
+            rows = (await session.execute(stmt)).mappings().all()
+        return [_page(row) for row in rows]
+
+    async def list_findings(self, tenant_id: UUID, job_id: UUID) -> list[Finding]:
+        """List all findings recorded for a job."""
+        stmt = (
+            select(findings)
+            .where(
+                and_(
+                    findings.c.tenant_id == tenant_id,
+                    findings.c.job_id == job_id,
+                )
+            )
+            .order_by(findings.c.created_at.asc())
+        )
+        async with self.sessions() as session:
+            rows = (await session.execute(stmt)).mappings().all()
+        return [_finding(row) for row in rows]
 
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator["PostgresTransaction"]:
@@ -588,6 +622,254 @@ class PostgresTransaction(StorageTransaction):
         )
         return event
 
+    async def enqueue_frontier(
+        self,
+        tenant_id: UUID,
+        job_id: UUID,
+        url: str,
+        *,
+        depth: int,
+        max_depth: int,
+        max_pages: int,
+        discovered_from: str | None = None,
+    ) -> FrontierEntry | None:
+        """Add a normalized URL once when it is within crawl bounds."""
+        from sentinel_web_crawler.frontier import normalize_frontier_url
+
+        normalized = normalize_frontier_url(url)
+        if depth < 0 or depth > max_depth:
+            return None
+
+        # Check if URL already exists in frontier for this job
+        stmt = select(crawl_frontier).where(
+            and_(
+                crawl_frontier.c.tenant_id == tenant_id,
+                crawl_frontier.c.job_id == job_id,
+                crawl_frontier.c.normalized_url == normalized,
+            )
+        )
+        row = (await self.session.execute(stmt)).mappings().one_or_none()
+        if row is not None:
+            return None
+
+        # Check job page limit count
+        count_stmt = select(func.count(crawl_frontier.c.id)).where(
+            and_(
+                crawl_frontier.c.tenant_id == tenant_id,
+                crawl_frontier.c.job_id == job_id,
+            )
+        )
+        total = (await self.session.execute(count_stmt)).scalar() or 0
+        if total >= max_pages:
+            return None
+
+        import uuid
+
+        entry_id = uuid.uuid4()
+        now = utc_now()
+        await self.session.execute(
+            crawl_frontier.insert().values(
+                id=entry_id,
+                tenant_id=tenant_id,
+                job_id=job_id,
+                normalized_url=normalized,
+                depth=depth,
+                status=FrontierStatus.PENDING.value,
+                discovered_from=discovered_from,
+                attempts=0,
+                etag=None,
+                last_modified=None,
+                claimed_by=None,
+                lease_expires_at=None,
+                last_error=None,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        return FrontierEntry(
+            id=entry_id,
+            tenant_id=tenant_id,
+            job_id=job_id,
+            normalized_url=normalized,
+            depth=depth,
+            status=FrontierStatus.PENDING,
+            discovered_from=discovered_from,
+            attempts=0,
+            etag=None,
+            last_modified=None,
+            claimed_by=None,
+            lease_expires_at=None,
+            last_error=None,
+            created_at=now,
+            updated_at=now,
+        )
+
+    async def claim_frontier(
+        self,
+        tenant_id: UUID,
+        job_id: UUID,
+        *,
+        worker_id: str,
+        lease_seconds: int,
+        url: str | None = None,
+        now: datetime | None = None,
+    ) -> FrontierEntry | None:
+        """Claim the shallowest pending or expired frontier entry."""
+        timestamp = utc_now() if now is None else now
+
+        stmt = select(crawl_frontier).where(
+            and_(
+                crawl_frontier.c.tenant_id == tenant_id,
+                crawl_frontier.c.job_id == job_id,
+                or_(
+                    crawl_frontier.c.status == FrontierStatus.PENDING.value,
+                    and_(
+                        crawl_frontier.c.status == FrontierStatus.CLAIMED.value,
+                        crawl_frontier.c.lease_expires_at <= timestamp,
+                    ),
+                ),
+            )
+        )
+        if url is not None:
+            from sentinel_web_crawler.frontier import normalize_frontier_url
+
+            normalized = normalize_frontier_url(url)
+            stmt = stmt.where(crawl_frontier.c.normalized_url == normalized)
+
+        stmt = stmt.order_by(
+            crawl_frontier.c.depth.asc(),
+            crawl_frontier.c.created_at.asc(),
+            crawl_frontier.c.id.asc(),
+        ).limit(1)
+
+        row = (await self.session.execute(stmt)).mappings().one_or_none()
+        if row is None:
+            return None
+
+        from datetime import timedelta
+
+        lease_expires = timestamp + timedelta(seconds=lease_seconds)
+        attempts = row["attempts"] + 1
+
+        await self.session.execute(
+            update(crawl_frontier)
+            .where(crawl_frontier.c.id == row["id"])
+            .values(
+                status=FrontierStatus.CLAIMED.value,
+                claimed_by=worker_id,
+                lease_expires_at=lease_expires,
+                attempts=attempts,
+                updated_at=timestamp,
+            )
+        )
+        return FrontierEntry(
+            id=row["id"],
+            tenant_id=row["tenant_id"],
+            job_id=row["job_id"],
+            normalized_url=row["normalized_url"],
+            depth=row["depth"],
+            status=FrontierStatus.CLAIMED,
+            discovered_from=row["discovered_from"],
+            attempts=attempts,
+            etag=row["etag"],
+            last_modified=row["last_modified"],
+            claimed_by=worker_id,
+            lease_expires_at=lease_expires,
+            last_error=row["last_error"],
+            created_at=row["created_at"],
+            updated_at=timestamp,
+        )
+
+    async def complete_frontier(
+        self,
+        entry: FrontierEntry,
+        *,
+        etag: str | None = None,
+        last_modified: str | None = None,
+    ) -> FrontierEntry:
+        """Mark a claimed frontier entry as complete."""
+        now = utc_now()
+        await self.session.execute(
+            update(crawl_frontier)
+            .where(crawl_frontier.c.id == entry.id)
+            .values(
+                status=FrontierStatus.COMPLETE.value,
+                etag=etag,
+                last_modified=last_modified,
+                claimed_by=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+        )
+        from dataclasses import replace
+
+        return replace(
+            entry,
+            status=FrontierStatus.COMPLETE,
+            etag=etag,
+            last_modified=last_modified,
+            claimed_by=None,
+            lease_expires_at=None,
+            updated_at=now,
+        )
+
+    async def fail_frontier(self, entry: FrontierEntry, error: str) -> FrontierEntry:
+        """Mark a claimed frontier entry as failed."""
+        if not error.strip():
+            raise ValueError("Frontier error must not be empty")
+        now = utc_now()
+        truncated_error = error[:2000]
+        await self.session.execute(
+            update(crawl_frontier)
+            .where(crawl_frontier.c.id == entry.id)
+            .values(
+                status=FrontierStatus.FAILED.value,
+                last_error=truncated_error,
+                claimed_by=None,
+                lease_expires_at=None,
+                updated_at=now,
+            )
+        )
+        from dataclasses import replace
+
+        return replace(
+            entry,
+            status=FrontierStatus.FAILED,
+            last_error=truncated_error,
+            claimed_by=None,
+            lease_expires_at=None,
+            updated_at=now,
+        )
+
+    async def get_frontier(self, tenant_id: UUID, job_id: UUID, url: str) -> FrontierEntry | None:
+        """Look up one frontier entry."""
+        from sentinel_web_crawler.frontier import normalize_frontier_url
+
+        normalized = normalize_frontier_url(url)
+        stmt = select(crawl_frontier).where(
+            and_(
+                crawl_frontier.c.tenant_id == tenant_id,
+                crawl_frontier.c.job_id == job_id,
+                crawl_frontier.c.normalized_url == normalized,
+            )
+        )
+        row = (await self.session.execute(stmt)).mappings().one_or_none()
+        return _frontier_entry(row) if row else None
+
+    async def get_job_frontier_pending_count(self, tenant_id: UUID, job_id: UUID) -> int:
+        """Get the count of pending or claimed frontier entries for a job."""
+        stmt = select(func.count(crawl_frontier.c.id)).where(
+            and_(
+                crawl_frontier.c.tenant_id == tenant_id,
+                crawl_frontier.c.job_id == job_id,
+                or_(
+                    crawl_frontier.c.status == FrontierStatus.PENDING.value,
+                    crawl_frontier.c.status == FrontierStatus.CLAIMED.value,
+                ),
+            )
+        )
+        return (await self.session.execute(stmt)).scalar() or 0
+
 
 def _stable_uuid(*parts: object) -> UUID:
     """Generate a stable UUID for an idempotent content projection."""
@@ -690,4 +972,61 @@ def _job(row: Any) -> CrawlJob:
         pages_crawled=row["pages_crawled"],
         findings_count=row["findings_count"],
         error_summary=row["error_summary"],
+    )
+
+
+def _frontier_entry(row: Any) -> FrontierEntry:
+    return FrontierEntry(
+        id=row["id"],
+        tenant_id=row["tenant_id"],
+        job_id=row["job_id"],
+        normalized_url=row["normalized_url"],
+        depth=row["depth"],
+        status=FrontierStatus(row["status"]),
+        discovered_from=row["discovered_from"],
+        attempts=row["attempts"],
+        etag=row["etag"],
+        last_modified=row["last_modified"],
+        claimed_by=row["claimed_by"],
+        lease_expires_at=row["lease_expires_at"],
+        last_error=row["last_error"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _page(row: Any) -> Page:
+    return Page(
+        id=row["id"],
+        url=row["url"],
+        normalized_url=row["normalized_url"],
+        website_id=row.get("website_id"),
+        session_id=row.get("session_id"),
+        title=row["title"],
+        description=row["description"],
+        headers=json.dumps(row["headers"]) if row["headers"] is not None else None,
+        visible_text=row["visible_text"],
+        dom_hash=row["dom_hash"],
+        page_hash=row["page_hash"],
+        http_status=row["http_status"],
+        content_type=row["content_type"],
+        depth=row["depth"],
+        crawled_at=row["crawled_at"].isoformat() if row["crawled_at"] else None,
+        error=row["error"],
+    )
+
+
+def _finding(row: Any) -> Finding:
+    return Finding(
+        id=row["id"],
+        page_id=row["page_id"],
+        session_id=row["job_id"],
+        analyzer=row["analyzer"],
+        finding_type=row["finding_type"],
+        severity=row["severity"],
+        title=row["title"],
+        description=row["description"],
+        evidence=row["evidence"],
+        recommendation=row["recommendation"],
+        location=row["location"],
     )
