@@ -94,6 +94,7 @@ written to logs, task payloads, reports, or configuration snapshots.
 ## Documentation
 
 - [`CLAUDE.md`](CLAUDE.md) — authoritative engineering guide
+- [Setup Guide](docs/setup-guide.md) — local setup and profile deployment instructions
 - [`SAD.md`](SAD.md) — enterprise architecture and data flow
 - [`SRS.md`](SRS.md) — requirements and security constraints
 - [`SRS-Comprehensive.md`](SRS-Comprehensive.md) — persona acceptance criteria
