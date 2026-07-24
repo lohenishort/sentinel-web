@@ -11,13 +11,13 @@ from .similarity import cosine_distance, cosine_similarity, l2_distance, magnitu
 
 __all__ = [
     "Embedding",
-    "EmbeddingProvider",
-    "NineRouterEmbeddingProvider",
     "EmbeddingError",
+    "EmbeddingProvider",
     "EmbeddingProviderError",
     "EmbeddingResponseError",
-    "cosine_similarity",
+    "NineRouterEmbeddingProvider",
     "cosine_distance",
-    "magnitude",
+    "cosine_similarity",
     "l2_distance",
+    "magnitude",
 ]

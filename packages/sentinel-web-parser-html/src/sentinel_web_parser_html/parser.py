@@ -29,7 +29,11 @@ class HtmlParser:
         soup = BeautifulSoup(html, "lxml")
 
         title = _text(soup.title)
-        description_tag = soup.find("meta", attrs={"name": lambda value: value and value.lower() == "description"})
+
+        def desc_matcher(val: str | None) -> bool:
+            return bool(val and val.lower() == "description")
+
+        description_tag = soup.find("meta", attrs={"name": desc_matcher})
         description = description_tag.get("content") if description_tag else None
 
         metadata: dict[str, str] = {}
@@ -42,11 +46,13 @@ class HtmlParser:
         hidden_text = []
         for element in soup.find_all(True):
             style = str(element.get("style", "")).replace(" ", "").lower()
-            if element.has_attr("hidden") or element.get("aria-hidden") == "true" or any(
-                marker in style for marker in _HIDDEN_STYLE
-            ):
-                if text := element.get_text(" ", strip=True):
-                    hidden_text.append(text)
+            is_hidden = (
+                element.has_attr("hidden")
+                or element.get("aria-hidden") == "true"
+                or any(marker in style for marker in _HIDDEN_STYLE)
+            )
+            if is_hidden and (text := element.get_text(" ", strip=True)):
+                hidden_text.append(text)
 
         visible_soup = BeautifulSoup(html, "lxml")
         for element in visible_soup(["script", "style", "noscript", "meta", "link"]):

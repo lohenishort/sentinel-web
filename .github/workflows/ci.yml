@@ -34,6 +34,7 @@ jobs:
           - sentinel-web-crawler
           - sentinel-web-parser
           - sentinel-web-storage-sqlite
+          - sentinel-web-storage-blob
           - sentinel-web-storage-postgres
           - sentinel-web-indexer
           - sentinel-web-analyzer

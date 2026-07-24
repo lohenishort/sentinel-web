@@ -5,7 +5,6 @@ Revises:
 """
 
 from alembic import op
-
 from sentinel_web_storage_postgres import metadata
 
 revision = "0001_enterprise_initial"

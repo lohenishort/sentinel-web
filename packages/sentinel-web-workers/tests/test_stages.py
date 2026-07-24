@@ -41,9 +41,7 @@ async def test_artifact_reference_pipeline_produces_all_reports(tmp_path) -> Non
         return httpx.Response(200, headers={"content-type": "text/html"}, content=html)
 
     queue = RecordingQueue()
-    blobs = FilesystemBlobStore(
-        BlobSettings(backend="filesystem", filesystem_path=tmp_path)
-    )
+    blobs = FilesystemBlobStore(BlobSettings(backend="filesystem", filesystem_path=tmp_path))
     crawler = HttpCrawlerClient(
         CrawlerSettings(max_retries=0),
         httpx.AsyncClient(transport=httpx.MockTransport(handler)),

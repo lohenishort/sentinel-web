@@ -6,9 +6,7 @@ from sentinel_web_models import Page, ParseResult
 
 
 def test_dispatcher_runs_analyzers_in_stable_order() -> None:
-    dispatcher = AnalyzerDispatcher(
-        [SecurityAnalyzer(), SeoAnalyzer(), IntegrityAnalyzer()]
-    )
+    dispatcher = AnalyzerDispatcher([SecurityAnalyzer(), SeoAnalyzer(), IntegrityAnalyzer()])
     document = ParseResult(
         page=Page(normalized_url="https://example.com/", headers="{}"),
         hidden_text=["casino"],

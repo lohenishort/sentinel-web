@@ -7,9 +7,9 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
+from sentinel_web_storage_postgres import metadata
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
-from sentinel_web_storage_postgres import metadata
 
 config = context.config
 
@@ -37,6 +37,7 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: object) -> None:
+    """Run migrations synchronously under an active transaction."""
     context.configure(connection=connection, target_metadata=target_metadata)
     with context.begin_transaction():
         context.run_migrations()

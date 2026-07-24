@@ -160,9 +160,7 @@ class PostgresControlPlane:
 
     async def create_job(self, tenant_id: UUID, request: CreateJobRequest) -> CrawlJob:
         """Commit a durable job before publishing its at-least-once task."""
-        existing = await self.repository.get_job_by_idempotency(
-            tenant_id, request.idempotency_key
-        )
+        existing = await self.repository.get_job_by_idempotency(tenant_id, request.idempotency_key)
         if existing is not None:
             return existing
         site = await self.repository.get_site(tenant_id, request.site_id)
@@ -251,6 +249,7 @@ def create_app(service: ControlPlane, jwt_decoder: JwtDecoder) -> FastAPI:
             return principal_from_claims(jwt_decoder.decode(credentials.credentials))
         except AuthenticationError as exc:
             import traceback
+
             print("Authentication failed debug traceback:")
             traceback.print_exc()
             raise HTTPException(
@@ -287,9 +286,7 @@ def create_app(service: ControlPlane, jwt_decoder: JwtDecoder) -> FastAPI:
     @application.post("/api/v1/sites", response_model=Site, status_code=status.HTTP_201_CREATED)
     async def create_site(
         request: CreateSiteRequest,
-        principal: AuthenticatedPrincipal = Depends(
-            authorize(Permission.SITES_WRITE)
-        ),
+        principal: AuthenticatedPrincipal = Depends(authorize(Permission.SITES_WRITE)),
     ) -> Site:
         """Register a site in the authenticated principal's tenant."""
         return await service.create_site(principal.tenant_id, request)
@@ -297,9 +294,7 @@ def create_app(service: ControlPlane, jwt_decoder: JwtDecoder) -> FastAPI:
     @application.post("/api/v1/jobs", response_model=CrawlJob, status_code=status.HTTP_202_ACCEPTED)
     async def create_job(
         request: CreateJobRequest,
-        principal: AuthenticatedPrincipal = Depends(
-            authorize(Permission.JOBS_CREATE)
-        ),
+        principal: AuthenticatedPrincipal = Depends(authorize(Permission.JOBS_CREATE)),
     ) -> CrawlJob:
         """Create an idempotent job in the authenticated tenant."""
         return await service.create_job(principal.tenant_id, request)
@@ -307,9 +302,7 @@ def create_app(service: ControlPlane, jwt_decoder: JwtDecoder) -> FastAPI:
     @application.get("/api/v1/jobs/{job_id}", response_model=CrawlJob)
     async def get_job(
         job_id: UUID,
-        principal: AuthenticatedPrincipal = Depends(
-            authorize(Permission.JOBS_READ)
-        ),
+        principal: AuthenticatedPrincipal = Depends(authorize(Permission.JOBS_READ)),
     ) -> CrawlJob:
         """Read a job only inside the authenticated tenant context."""
         return await service.get_job(principal.tenant_id, job_id)

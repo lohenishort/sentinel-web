@@ -73,9 +73,7 @@ class IntegrityAnalyzer:
 
 
 def _matching_terms(text: str) -> list[str]:
-    return sorted(
-        term for term in _SUSPICIOUS_TERMS if re.search(rf"\b{re.escape(term)}\b", text)
-    )
+    return sorted(term for term in _SUSPICIOUS_TERMS if re.search(rf"\b{re.escape(term)}\b", text))
 
 
 def _finding(

@@ -21,6 +21,7 @@ from sentinel_web_parser_html import HtmlParser
 from sentinel_web_reporter import ReportRenderer
 from sentinel_web_storage_blob import S3BlobStore
 from sentinel_web_storage_postgres import PostgresRepository
+
 from sentinel_web_workers import (
     PipelineStages,
     RedisLeaseStore,
@@ -32,6 +33,7 @@ logger = logging.getLogger("sentinel_web_workers")
 
 
 async def main() -> None:
+    """Bootstrap and run the worker daemon process."""
     # 1. Load settings and configure logging
     settings = load_settings()
     log_level_str = os.environ.get("SENTINEL_LOG_LEVEL", "INFO").upper()

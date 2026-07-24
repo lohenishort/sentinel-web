@@ -1,5 +1,4 @@
 import json
-import math
 
 import httpx
 import pytest
@@ -63,8 +62,7 @@ def test_generates_authenticated_batch_in_input_order() -> None:
         assert request.headers["authorization"] == "Bearer secret"
         assert request.headers["content-type"] == "application/json"
         assert request.read() == (
-            b'{"model":"openai/text-embedding-3-small",'
-            b'"input":["first","second"],"dimensions":3}'
+            b'{"model":"openai/text-embedding-3-small","input":["first","second"],"dimensions":3}'
         )
         return httpx.Response(
             200,

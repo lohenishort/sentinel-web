@@ -21,8 +21,7 @@ class RedactingFormatter(logging.Formatter):
         """Initialize the formatter with patterns targeting sensitive secrets."""
         super().__init__(fmt, datefmt, style, validate)
         self.regex = re.compile(
-            "|".join(patterns)
-            or r"swk_[a-zA-Z0-9_\-]{32,}|password=[^\s&]+|client_secret=[^\s&]+"
+            "|".join(patterns) or r"swk_[a-zA-Z0-9_\-]{32,}|password=[^\s&]+|client_secret=[^\s&]+"
         )
 
     def format(self, record: logging.LogRecord) -> str:

@@ -114,9 +114,7 @@ class PostgresRepository:
             )
         return _membership(row) if row else None
 
-    async def get_api_key_by_prefix(
-        self, tenant_id: UUID, prefix: str
-    ) -> ApiKeyRecord | None:
+    async def get_api_key_by_prefix(self, tenant_id: UUID, prefix: str) -> ApiKeyRecord | None:
         """Return an API key by its tenant-scoped public prefix."""
         async with self.sessions() as session:
             row = (
@@ -435,9 +433,7 @@ class PostgresTransaction(StorageTransaction):
     ) -> None:
         """Replace link and resource projections for an idempotent page parse."""
         await self.session.execute(
-            links.delete().where(
-                and_(links.c.tenant_id == tenant_id, links.c.page_id == page_id)
-            )
+            links.delete().where(and_(links.c.tenant_id == tenant_id, links.c.page_id == page_id))
         )
         await self.session.execute(
             resources.delete().where(

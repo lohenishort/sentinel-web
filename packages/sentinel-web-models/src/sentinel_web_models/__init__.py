@@ -42,6 +42,7 @@ from .session import Session, Website
 from .snapshot import Snapshot
 
 __all__ = [
+    "SEVERITY_WEIGHTS",
     "AnalyzerError",
     "ApiKeyRecord",
     "Artifact",
@@ -68,7 +69,6 @@ __all__ = [
     "ReporterError",
     "Resource",
     "Role",
-    "SEVERITY_WEIGHTS",
     "SentinelError",
     "Session",
     "SessionContext",

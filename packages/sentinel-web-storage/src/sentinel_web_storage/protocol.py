@@ -124,9 +124,7 @@ class StorageBackend(Protocol):
         """Get a user's authoritative tenant role."""
         ...
 
-    async def get_api_key_by_prefix(
-        self, tenant_id: UUID, prefix: str
-    ) -> ApiKeyRecord | None:
+    async def get_api_key_by_prefix(self, tenant_id: UUID, prefix: str) -> ApiKeyRecord | None:
         """Get a tenant API-key record by its non-secret prefix."""
         ...
 

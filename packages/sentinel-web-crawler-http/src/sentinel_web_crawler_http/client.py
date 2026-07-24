@@ -18,6 +18,7 @@ def _normalize_fetch_url(url: str) -> str:
         raise ValueError(f"Unsupported or invalid URL: {url!r}")
     return value
 
+
 _RETRYABLE_STATUS = frozenset({429, 502, 503, 504})
 
 

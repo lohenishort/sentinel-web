@@ -17,7 +17,11 @@ class ReportRenderer:
         """Render all v1 report formats as UTF-8 bytes."""
         ordered = sorted(
             findings,
-            key=lambda finding: (-SEVERITY_WEIGHTS.get(finding.severity, 0), finding.analyzer, finding.title),
+            key=lambda finding: (
+                -SEVERITY_WEIGHTS.get(finding.severity, 0),
+                finding.analyzer,
+                finding.title,
+            ),
         )
         counts = Counter(finding.severity for finding in ordered)
         raw_score = sum(SEVERITY_WEIGHTS.get(finding.severity, 0) for finding in ordered)
@@ -47,7 +51,7 @@ class ReportRenderer:
             for finding in payload["findings"]
         )
         return (
-            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
             "<title>Sentinel Web Report</title></head><body>"
             "<main><h1>Sentinel Web Report</h1>"
             f"<p>Risk score: {payload['risk_score']}</p>"
