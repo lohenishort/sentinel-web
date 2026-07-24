@@ -73,3 +73,44 @@ async def test_artifact_reference_pipeline_produces_all_reports(tmp_path) -> Non
     assert await blobs.get(tenant_id, f"jobs/{job_id}/reports/report.html")
     assert await blobs.get(tenant_id, f"jobs/{job_id}/reports/report.json")
     assert await blobs.get(tenant_id, f"jobs/{job_id}/reports/report.md")
+
+
+@pytest.mark.asyncio
+async def test_artifact_reference_pipeline_crawls_discovered_links(tmp_path) -> None:
+    html = b'<html><body><a href="https://example.com/page2">Page 2</a></body></html>'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/html"}, content=html)
+
+    queue = RecordingQueue()
+    blobs = FilesystemBlobStore(BlobSettings(backend="filesystem", filesystem_path=tmp_path))
+    crawler = HttpCrawlerClient(
+        CrawlerSettings(max_retries=0),
+        httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    stages = PipelineStages(
+        queue,
+        blobs,
+        crawler,
+        HtmlParser(),
+        AnalyzerDispatcher([SeoAnalyzer()]),
+        ReportRenderer(),
+    )
+    tenant_id = uuid4()
+    job_id = uuid4()
+    current = TaskEnvelope(
+        tenant_id=tenant_id,
+        job_id=job_id,
+        stage=TaskStage.CRAWL,
+        idempotency_key="pipeline-2",
+        payload={"url": "https://example.com/", "depth": 0},
+    )
+
+    await stages.crawl(current)
+    await stages.parse(queue.published.pop(0))
+    await stages.index(queue.published.pop(0))
+
+    assert len(queue.published) == 2
+    crawl_task = next(t for t in queue.published if t.stage == TaskStage.CRAWL)
+    assert crawl_task.payload["url"] == "https://example.com/page2"
+    assert crawl_task.payload["depth"] == 1

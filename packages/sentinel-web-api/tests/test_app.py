@@ -157,3 +157,48 @@ async def test_viewer_cannot_create_site(client: httpx.AsyncClient) -> None:
         )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_dashboard_endpoints(client: httpx.AsyncClient) -> None:
+    async with client:
+        site_response = await client.post(
+            "/api/v1/sites",
+            headers=auth(),
+            json={
+                "name": "Example",
+                "seed_url": "https://example.com",
+                "normalized_url": "https://example.com/",
+            },
+        )
+        site_id = site_response.json()["id"]
+
+        job_response = await client.post(
+            "/api/v1/jobs",
+            headers=auth(),
+            json={"site_id": site_id, "idempotency_key": "dashboard-job-123"},
+        )
+        job_id = job_response.json()["id"]
+
+        # List jobs
+        jobs = (await client.get("/api/v1/jobs", headers=auth())).json()
+        assert len(jobs) == 1
+        assert jobs[0]["id"] == job_id
+
+        # Get site
+        site = (await client.get(f"/api/v1/sites/{site_id}", headers=auth())).json()
+        assert site["id"] == site_id
+        assert site["name"] == "Example"
+
+        # List pages
+        pages = (await client.get(f"/api/v1/jobs/{job_id}/pages", headers=auth())).json()
+        assert pages == []
+
+        # List findings
+        findings = (await client.get(f"/api/v1/jobs/{job_id}/findings", headers=auth())).json()
+        assert findings == []
+
+        # Serve dashboard
+        dashboard_res = await client.get("/dashboard")
+        assert dashboard_res.status_code == 200
+        assert b"Sentinel Web" in dashboard_res.content

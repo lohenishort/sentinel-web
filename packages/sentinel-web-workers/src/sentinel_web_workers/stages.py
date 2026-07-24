@@ -47,6 +47,9 @@ class PipelineStages:
         self.analyzer = analyzer
         self.reporter = reporter
         self.storage = storage
+        from sentinel_web_crawler import Frontier
+
+        self._frontier = Frontier(max_depth=3, max_pages=1000)
 
     async def crawl(self, envelope: TaskEnvelope) -> None:
         """Fetch one URL, store raw bytes, and enqueue parsing."""
@@ -58,9 +61,39 @@ class PipelineStages:
                         job.transition(CrawlJobStatus.RUNNING), expected_version=job.version
                     )
         url = str(envelope.payload["url"])
+
+        # Check robots.txt
+        allowed = await self.crawler.is_allowed_by_robots(url)
+        if not allowed:
+            if self.storage is not None:
+                async with self.storage.transaction() as transaction:
+                    entry = await transaction.get_frontier(envelope.tenant_id, envelope.job_id, url)
+                    if entry:
+                        await transaction.fail_frontier(entry, "Disallowed by robots.txt")
+            await self._check_and_trigger_report(envelope)
+            return
+
+        if self.storage is not None:
+            async with self.storage.transaction() as transaction:
+                await transaction.claim_frontier(
+                    envelope.tenant_id,
+                    envelope.job_id,
+                    worker_id="pipeline-worker",
+                    lease_seconds=300,
+                    url=url,
+                )
+
         result = await self.crawler.fetch(url, depth=int(envelope.payload.get("depth", 0)))
         if result.content is None:
-            raise RuntimeError(result.error or "Crawl produced no content")
+            if self.storage is not None:
+                async with self.storage.transaction() as transaction:
+                    entry = await transaction.get_frontier(envelope.tenant_id, envelope.job_id, url)
+                    if entry:
+                        err = result.error or "Crawl produced no content"
+                        await transaction.fail_frontier(entry, err)
+            await self._check_and_trigger_report(envelope)
+            return
+
         raw_key = f"jobs/{envelope.job_id}/pages/{_page_key(result.normalized_url)}/raw.html"
         await self.blobs.put(
             envelope.tenant_id,
@@ -117,6 +150,10 @@ class PipelineStages:
             raise ValueError("Structured document is missing normalized_url")
         page_id: UUID | None = None
         if self.storage is not None:
+            job = await self.storage.get_job(envelope.tenant_id, envelope.job_id)
+            max_depth = job.config.get("max_depth", 3) if job else 3
+            max_pages = job.config.get("max_pages", 1000) if job else 1000
+
             async with self.storage.transaction() as transaction:
                 page_id = await transaction.persist_page(
                     envelope.tenant_id,
@@ -131,6 +168,42 @@ class PipelineStages:
                     document.links,
                     document.resources,
                 )
+                # Enqueue discovered links
+                for link in document.links:
+                    if same_registrable_domain(link.target_url, document.page.url):
+                        entry = await transaction.enqueue_frontier(
+                            envelope.tenant_id,
+                            envelope.job_id,
+                            link.target_url,
+                            depth=document.page.depth + 1,
+                            max_depth=max_depth,
+                            max_pages=max_pages,
+                            discovered_from=document.page.url,
+                        )
+                        if entry is not None:
+                            await self._publish_next(
+                                envelope,
+                                TaskStage.CRAWL,
+                                {"url": entry.normalized_url, "depth": entry.depth},
+                            )
+        else:
+            # Fallback for in-memory tests
+            for link in document.links:
+                if same_registrable_domain(link.target_url, document.page.url):
+                    entry = self._frontier.enqueue(
+                        envelope.tenant_id,
+                        envelope.job_id,
+                        link.target_url,
+                        depth=document.page.depth + 1,
+                        discovered_from=document.page.url,
+                    )
+                    if entry is not None:
+                        await self._publish_next(
+                            envelope,
+                            TaskStage.CRAWL,
+                            {"url": entry.normalized_url, "depth": entry.depth},
+                        )
+
         payload: dict[str, Any] = {"document_key": document_key}
         if page_id is not None:
             payload["page_id"] = str(page_id)
@@ -160,17 +233,25 @@ class PipelineStages:
                     page_id,
                     findings,
                 )
-        await self._publish_next(
-            envelope,
-            TaskStage.REPORT,
-            {"findings_key": findings_key, "total_pages": 1},
-        )
+                entry = await transaction.get_frontier(
+                    envelope.tenant_id, envelope.job_id, document.page.normalized_url
+                )
+                if entry is not None:
+                    await transaction.complete_frontier(entry)
+        await self._check_and_trigger_report(envelope, findings_key)
 
     async def report(self, envelope: TaskEnvelope) -> None:
         """Render and store all report formats."""
-        raw = await self.blobs.get(envelope.tenant_id, str(envelope.payload["findings_key"]))
-        findings = [Finding(**item) for item in json.loads(raw.decode("utf-8"))]
-        outputs = self.reporter.render(findings, int(envelope.payload["total_pages"]))
+        if self.storage is not None:
+            findings = await self.storage.list_findings(envelope.tenant_id, envelope.job_id)
+            crawled_pages = await self.storage.list_pages(envelope.tenant_id, envelope.job_id)
+            total_pages = len(crawled_pages)
+        else:
+            raw = await self.blobs.get(envelope.tenant_id, str(envelope.payload["findings_key"]))
+            findings = [Finding(**item) for item in json.loads(raw.decode("utf-8"))]
+            total_pages = int(envelope.payload["total_pages"])
+
+        outputs = self.reporter.render(findings, total_pages)
         for format_name, content in outputs.items():
             content_type = {
                 "html": "text/html",
@@ -191,7 +272,7 @@ class PipelineStages:
                     field_name: getattr(completed, field_name)
                     for field_name in completed.__dataclass_fields__
                 }
-                values["pages_crawled"] = int(envelope.payload["total_pages"])
+                values["pages_crawled"] = total_pages
                 values["findings_count"] = len(findings)
                 async with self.storage.transaction() as transaction:
                     await transaction.update_job(
@@ -214,6 +295,28 @@ class PipelineStages:
                 traceparent=envelope.traceparent,
             )
         )
+
+    async def _check_and_trigger_report(
+        self, envelope: TaskEnvelope, findings_key: str | None = None
+    ) -> None:
+        if self.storage is not None:
+            async with self.storage.transaction() as transaction:
+                pending = await transaction.get_job_frontier_pending_count(
+                    envelope.tenant_id, envelope.job_id
+                )
+            if pending == 0:
+                payload = {
+                    "findings_key": findings_key or "",
+                    "total_pages": 0,
+                }
+                await self._publish_next(envelope, TaskStage.REPORT, payload)
+        else:
+            if findings_key is not None:
+                payload = {
+                    "findings_key": findings_key,
+                    "total_pages": 1,
+                }
+                await self._publish_next(envelope, TaskStage.REPORT, payload)
 
 
 def _parse_result_to_dict(result: ParseResult) -> dict[str, Any]:
@@ -253,3 +356,36 @@ def _optional_uuid(value: object) -> UUID | None:
 
 def _extension(format_name: str) -> str:
     return "md" if format_name == "markdown" else format_name
+
+
+def same_registrable_domain(url1: str, url2: str) -> bool:
+    """Return whether url1 and url2 share the same registrable domain."""
+    from urllib.parse import urlsplit
+
+    try:
+        host1 = urlsplit(url1).hostname
+        host2 = urlsplit(url2).hostname
+    except Exception:
+        return False
+    if not host1 or not host2:
+        return False
+
+    host1 = host1.lower()
+    host2 = host2.lower()
+
+    if host1 == host2:
+        return True
+
+    p1 = host1.split(".")
+    p2 = host2.split(".")
+
+    double_suffixes = {"co", "com", "net", "org", "gov", "edu", "mil", "ac"}
+
+    def get_registrable(parts: list[str]) -> str:
+        if len(parts) >= 3 and parts[-2] in double_suffixes and len(parts[-1]) == 2:
+            return ".".join(parts[-3:])
+        if len(parts) >= 2:
+            return ".".join(parts[-2:])
+        return ".".join(parts)
+
+    return get_registrable(p1) == get_registrable(p2)
